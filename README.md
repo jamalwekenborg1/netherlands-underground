@@ -133,7 +133,7 @@ Open de map in VS Code en start Claude Code in de terminal. Geef deze opdracht:
 
 ## Nieuw in 0.69
 
-- **Spel meenemen** (Ik → Opties): kopieer je spel als code en plak hem in een andere versie.
+- **Spel meenemen** (Ik → Opties): kopieer je spel als code of bewaar het als bestand, en open het in een andere versie.
 - **Zonder internet**: op een eigen GitHub Pages-adres bewaart `sw.js` het hele spel op het apparaat. Verhoog `VERSIE` in `sw.js` bij elke uitgave.
 
 ## Nieuw in 0.68

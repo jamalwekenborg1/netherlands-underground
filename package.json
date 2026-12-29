@@ -1,1 +1,1 @@
-{"name":"netherlands-underground","version":"0.81.0","private":true,"scripts":{"test":"node --test test.js test-logic.js test-world.js test-sim.js","start":"python3 -m http.server 8000"}}
+{"name":"netherlands-underground","version":"0.81.1","private":true,"scripts":{"test":"node --test test.js test-logic.js test-world.js test-sim.js","start":"python3 -m http.server 8000"}}
