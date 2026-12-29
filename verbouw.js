@@ -1,0 +1,50 @@
+'use strict';
+// Je eigen pand in twee tikken verbouwen tot lab of plantage, en gangleden er laten werken. Zij verzorgen, vullen aan en verkopen vanzelf.
+// Wordt vóór game.js geladen en gebruikt de globale namen daaruit pas tijdens het spelen.
+const NU_NAAM={lab:'lab',plant:'3kauwgom-plantage',wapen:'wapenhuis',pclab:'pc-lab',callcenter:'callcenter',datacenter:'datacenter',vacature:'vacaturebank',flex:'kantoorpand',drone:'dronezaak',huis:'gewoon pand'};
+const zaakSoort=k=>G.labBij(state,k)?'lab':G.plantBij(state,k)?'plant':G.huisBij(state,k)?'wapen':G.kantoorBij(state,k)?G.kantoorBij(state,k).soort:'huis';
+const magZaak=k=>!!state.properties[k]&&G.crook(state)&&!G.autoPand(state.properties[k])&&!state.businesses[G.ownKey(k)];
+let kamerKeus=null;
+const magVerbouw=k=>!!state.properties[k];
+function verbouwDoel(){if(state.vehicle||ride||inzet||heist||siege||beleg||chase||thief||gijzelaar||keus||safe||state.jail||state.zaak||pcOpen||camOpen||foonOpen||kaartOpen)return null;const k=room?(room.own||['lab','plantage'].includes(room.kind))&&!room.buit?room.key:null:(mijnDeur()||{}).key;return k&&magVerbouw(k)?k:null}
+// Stap 1: kies wat het pand wordt. Heeft het al een functie, dan krijg je de helft daarvan terug.
+function openVerbouw(k){if(!magZaak(k))return openKamers(k);const nu=zaakSoort(k),terug=G.verbouwTerug(state,k),knop=(wat,t,prijs)=>{const nee=G.verbouwNee(state,k,wat);return [t+(nee?' · '+nee:prijs?' · '+money(prijs):''),()=>verbouwNaar(k,wat),!!nee]},o=[['Kamers en extra’s',()=>openKamers(k)]];
+ const kn=!!G.KANTOOR[nu];if(nu!=='lab'&&!kn)o.push(knop('lab','Lab voor Zetpil',G.LAB_PRICE));if(nu!=='plant'&&!kn)o.push(knop('plant','Plantage voor 3kauwgom',G.PLANT_PRIJS));o.push([kn?'Iets anders maken':'Wapenhuis of kantoor',()=>kn?openKamers(k,true):verbouwMeer(k)]);if(nu!=='huis')o.push(knop('huis','Weer een gewoon pand',0));o.push(['Niets veranderen',()=>{}]);
+ vraag('Verbouw '+state.properties[k].name,nu==='huis'?'Wat wil je hier maken? Je kunt later altijd weer wisselen.':'Dit is nu een '+NU_NAAM[nu]+'. Je krijgt '+money(terug)+' terug. Voorraad die er nog ligt ben je kwijt.',o)}
+function verbouwMeer(k,deel=0){const l=[['wapen','Wapenhuis',G.HUIS_PRIJS],...Object.entries(G.KANTOOR).map(([w,K])=>[w,K.name,K.prijs])].filter(o=>o[0]!==zaakSoort(k)),meer=deel*3+3<l.length;vraag('Verbouw '+state.properties[k].name,'Wat wil je hier maken?',[...l.slice(deel*3,deel*3+3).map(([w,t,prijs])=>{const nee=G.verbouwNee(state,k,w);return [t+' · '+(nee||money(prijs)),()=>verbouwNaar(k,w),!!nee]}),[meer?'Meer keuzes':'Terug naar het begin',()=>verbouwMeer(k,meer?deel+1:0)],['Niets veranderen',()=>{}]])}
+function verbouwNaar(k,wat){const binnen=!!room&&room.key===k;if(!G.verbouw(state,k,wat))return notify('Dat lukt nu niet.');if(binnen){leaveRoom();if(wat==='lab')goLab(k);if(wat==='plant')goPlant(k);if(wat==='wapen')goHuis(k);if(G.KANTOOR[wat])goKantoor(k)}sim.syncGang(state);
+ notify(state.properties[k].name+' is nu een '+NU_NAAM[wat]+'!',true);if(['lab','plant'].includes(wat)&&G.werkVrij(state).length)vraagWerk(k)}
+// Stap 2: wie gaat er werken?
+function vraagWerk(k){const n=Math.min(G.WERK_MAX-G.werkers(state,k).length,G.werkVrij(state).length);if(n<1)return notify('Er is nu geen ganglid vrij.');
+ vraag('Gang aan het werk',G.labBij(state,k)?'Gangleden kopen grondstof, maken Zetpil en verkopen het vanzelf. Het geld gaat in de gangpot.':'Gangleden zaaien, geven water, oogsten en verkopen vanzelf. Het geld gaat in de gangpot.',[['Stuur 1 lid',()=>stuurWerkers(k,1)],...(n>1?[['Stuur '+n+' leden',()=>stuurWerkers(k,n)]]:[]),['Nu niet',()=>{}]])}
+function stuurWerkers(k,n){const l=G.stuurWerk(state,k,n);for(const m of l){const p=pcPed(m);if(p&&p.party)sim.unfollow(p)}sim.syncGang(state);notify(l.length?l.map(m=>m.name).join(', ')+(l.length>1?' gaan':' gaat')+' aan het werk en verkoopt vanzelf.'.replace('verkoopt',l.length>1?'verkopen':'verkoopt'):'Er is nu geen ganglid vrij.',true);refresh();save()}
+// Regels in een paneel: wie werkt er, automatische verkoop en verbouwen.
+function zaakItem(k){const z=G.zaakVan(state,k);if(z){const w=G.werkers(state,k),vol=w.length>=G.WERK_MAX,vrij=G.werkVrij(state).length;
+  item('Gang aan het werk · '+w.length+' van '+G.WERK_MAX,w.length?w.map(m=>m.name).join(', ')+' · verdiend '+money(z.omzet||0):'Ze verzorgen alles en verkopen vanzelf',vol?'Vol':'Stuur leden',()=>vraagWerk(k),vol||!vrij);
+  if(w.length)item('Haal je gang hier weg','Ze zijn daarna weer vrij','Haal weg',()=>{G.geefOrder(state,w.map(m=>m.id),'vrij');notify('Je leden zijn weer vrij.')});
+  item('Automatische verkoop',z.houd?'Uit: de voorraad blijft voor jou liggen':'Aan: je gang verkoopt elk uur',z.houd?'Zet aan':'Zet uit',()=>{z.houd=!z.houd})}
+ if(magVerbouw(k))item('Verbouwen',(magZaak(k)?'Nu een '+NU_NAAM[zaakSoort(k)]:'Kamers en extra’s')+' · '+kamerTel(k)+' kamers klaar','Kies',()=>openVerbouw(k),!!(room&&room.buit||beleg||heist||siege||chase||state.zaak||state.jail))}
+// In het tabblad Gang: al je labs en plantages bij elkaar, in alle steden.
+function zakenPaneel(){const l=G.zaken(state);sub('Labs en plantages');if(!l.length)return text('Verbouw eerst een eigen pand: ga ernaartoe en tik op Verbouw.');const vrij=G.werkVrij(state).length;
+ for(const z of l){const w=G.werkers(state,z.key).length,vol=w>=G.WERK_MAX;item(state.properties[z.key].name,(G.labBij(state,z.key)?'Lab':'Plantage')+' · '+w+' aan het werk · verdiend '+money(z.omzet||0),vol?'Vol':'Stuur leden',()=>vraagWerk(z.key),vol||!vrij)}}
+function verbouwKnopTeken(){const k=verbouwDoel(),b=$('verbouwknop'),t=stoorKnop()||tankKnop();b.hidden=!k&&!t;{const n=t?t.label:'Verbouw';if(b.textContent!==n)b.textContent=n}if(t){b.onclick=()=>{const t=stoorKnop()||tankKnop();if(t)t.run()};return}b.onclick=()=>{const k=verbouwDoel();if(k)openVerbouw(k)}}
+// Werkende gangleden zijn binnen echt te zien.
+const werkKleding=()=>({...G.gangPak(state),leg:'#22303a'});
+const werkMensen=(k,plekken)=>G.werkers(state,k).slice(0,plekken.length).map((m,i)=>({id:m.id%40,...plekken[i],a:-Math.PI/2,o:werkKleding(),werk:m.id}));
+let werkTik=0;function stepWerk(dt){if(!room||room.kind!=='lab'||(werkTik+=dt)<.5)return;werkTik=0;const is=room.people.filter(e=>e.werk).map(e=>e.werk).join(),wil=G.werkers(state,room.key).map(m=>m.id).join();if(is!==wil)labMensen()}
+// --- Kamers: elk eigen pand van binnen verbouwen, in elke rol en vanaf elke plek ---
+const kamerTel=k=>Object.keys((state.properties[k]||{}).kamers||{}).length;
+function openKamers(k,anders){kamerKeus=k;setTab('verbouw');showPanel();$('panel').scrollTop=0;if(anders){const h=[...$('panel').querySelectorAll('h3')].find(h=>h.textContent==='Maak er iets anders van');if(h)h.scrollIntoView()}}
+// Direct na het kopen: meteen verbouwen of later.
+function naKoop(k){if(keus||state.zaak||state.jail||safe)return;vraag('Gefeliciteerd met '+state.properties[k].name+'!','Wil je het meteen verbouwen? Later kan ook: ga erheen en tik op Verbouw.',[['Verbouw nu',()=>openVerbouw(k)],['Later',()=>showPanel()]])}
+function kamerBouw(k,r){const K=G.KAMERS[r];if(!G.bouwKamer(state,k,r))return notify(G.kamerNee(state,k,r)||'Dat kan nu niet.');hxPlek=null;kamerVers(k);notify(K.name+' klaar in '+state.properties[k].name+'!',true);refresh();save()}
+// Sta je binnen, dan zie je de nieuwe kamer meteen.
+function kamerVers(k){if(!room||room.key!==k||room.soort!=='woning'||room.buit)return;const o=room,p=state.properties[k],n=Object.assign(NURoom.pand('woning',{seed:o.seed,eigen:true,trap:true,kamers:p.kamers,verf:p.verf,name:o.name}),{key:k,tabblad:o.tabblad,own:true,seed:o.seed,buit:null,klok:45,ptype:o.ptype});n.px=o.px;n.py=o.py;if(!n.free(n.px,n.py)){n.px=n.start.x;n.py=n.start.y}for(const q of ['volgt','t'])if(o[q]!==undefined)n[q]=o[q];room=n}
+function kamerPaneel(){const l=Object.keys(state.properties);if(!state.properties[kamerKeus])kamerKeus=room&&state.properties[room.key]?room.key:l.sort((a,b)=>b.startsWith(state.city+':')-a.startsWith(state.city+':'))[0]||null;const k=kamerKeus,p=state.properties[k];
+ heading(p?p.name:'Huizen verbouwen',p?'Kies wat je wilt verbouwen.':'Koop eerst een huis bij Bezit → Vastgoed.');if(!p)return item('Naar vastgoed','Huizen en panden te koop','Open',()=>setTab('estate'));
+ if(p.level<3)item('Groter maken · niveau '+p.level+' van 3','+50% van de basishuur',money(G.renovateCost(p)),()=>notify(G.renovate(state,k)?p.name+' is nu niveau '+p.level+'.':'Niet genoeg geld.'),state.money<G.renovateCost(p));
+ for(const [r,K] of Object.entries(G.KAMERS)){if(r==='keuken')sub('Kamers en extra’s');if(K.huis&&G.autoPand(p))continue;if(r==='studio')huisxKop(k);const n=G.kamer(p,r),m=K.prijs.length,nee=G.kamerNee(state,k,r);item(K.name+(m>1?' · '+n+' van '+m:''),K.info,n>=m?'Klaar':money(G.kamerPrijs(p,r)),()=>kamerBouw(k,r),!!nee)}
+ if(!G.autoPand(p))item('Muren verven','Kies een andere kleur',money(G.VERF_PRIJS),()=>{if(!G.verfHuis(state,k))return notify('Niet genoeg geld.');kamerVers(k);notify('De muren zijn geverfd.')},state.money<G.VERF_PRIJS);
+ if(!G.autoPand(p)){sub('Maak er iets anders van');const nu=zaakSoort(k),bezig=!!(beleg||heist||siege||chase||state.zaak||state.jail||room&&room.buit);text('Nu een '+NU_NAAM[nu]+'.'+(nu==='huis'?'':' Bij wisselen krijg je '+money(G.verbouwTerug(state,k))+' terug. De voorraad die er ligt ben je kwijt.'));for(const [w,t,prijs] of [['lab','Lab voor Zetpil',G.LAB_PRICE],['plant','Plantage voor 3kauwgom',G.PLANT_PRIJS],['wapen','Wapenhuis',G.HUIS_PRIJS],...Object.entries(G.KANTOOR).map(([w,K])=>[w,K.name,K.prijs]),['huis','Weer een gewoon pand',0]]){if(w===nu)continue;const nee=G.verbouwNee(state,k,w);item(t,nee||'Kan meteen',prijs?money(prijs):'Kies',()=>verbouwNaar(k,w),!!nee||bezig)}}
+ if(l.length>1){sub('Je andere panden');for(const q of l)if(q!==k)item(state.properties[q].name,q.split(':')[0]+' · '+kamerTel(q)+' kamers klaar','Verbouw',()=>openKamers(q))}}
+function uitgangWeg(){leaveRoom();endChase();rust=14;polRust=30;state.heat=Math.min(state.heat,35);notify('Je ontsnapt door de geheime uitgang! De politie vindt niemand.',true);refresh();save()}

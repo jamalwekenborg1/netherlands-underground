@@ -1,0 +1,20 @@
+'use strict';
+// Pinautomaten tegen de gevels in elke stad: geld opnemen en storten, of een plofkraak met D3 (zie springstof.js).
+// Een kapotte automaat is na een dag gemaakt. Wordt vóór game.js geladen.
+let pinTik=0,pinKapot='';
+function pinPlekken(){if(world.pin)return world.pin;const l=[],deuren=['businesses','hqs','banken','bankPanden','nacht','casinos','transporten','tanks','spulwinkels','extra','bijzonder','leisure','garages','autopanden','platforms'].flatMap(k=>world[k]||[]).concat(Object.values(world.civic),world.autos,world.market,world.court,world.loods,world.cbr,world.snelTank).filter(d=>d&&Number.isFinite(d.x)&&Number.isFinite(d.y)),ver=(q,n)=>deuren.every(d=>dist(d,q)>=n)&&world.estates.every(d=>dist(d,q)>=18),max=world.name==='Utrecht'?16:10;
+ for(const los of[60,48])for(const b of world.buildings){if(l.length>=max)break;if(!b.front||b.hq||b.wijk)continue;const a=world.address(b.cx,b.cy),x0=b.x,x1=b.x+b.w,y0=b.y,y1=b.y+b.h,zij=a.y>=y1?[0,1]:a.y<=y0?[0,-1]:a.x>=x1?[1,0]:a.x<=x0?[-1,0]:null;if(!zij)continue;const [nx,ny]=zij;
+  for(const s of[-1,1]){const q=ny?{x:s<0?x0+12:x1-12,y:(ny>0?y1:y0)+ny*3}:{x:(nx>0?x1:x0)+nx*3,y:s<0?y0+12:y1-12},x=q.x+nx*14,y=q.y+ny*14;if(!world.legal(x,y,5)||!ver({x,y},los)||world.address(x,y).wijk||dist(world.address(x,y),{x,y})>30||l.some(p=>dist(p,{x,y})<210))continue;l.push({key:world.name+':pin-'+b.id,name:'Pinautomaat',x,y,px:q.x,py:q.y,nx,ny});break}}
+ l.forEach((p,i)=>p.name='Pinautomaat '+(i+1));return world.pin=l}
+const pinHeel=p=>G.knalKan(state,p.key),pinDichtbij=heel=>pinPlekken().filter(p=>!heel||pinHeel(p)).sort((a,b)=>dist(a,state)-dist(b,state))[0];
+function pinBeeld(){const d=[];for(const p of pinPlekken()){const ok=pinHeel(p),n=p.ny,b=(langs,uit,w,diep,z,t,c,l)=>{const u=n?p.py+n*uit:p.px+p.nx*uit,v=n?p.px+langs:p.py+langs;d.push(n?{x:v-w/2,y:u-diep/2,w,h:diep,z,t,c,l}:{x:u-diep/2,y:v-w/2,w:diep,h:w,z,t,c,l})};
+  if(ok){b(0,0,11,5,0,21,'#1f5f96');b(0,0,13,6,21,5,'#ffd23f');b(0,2.7,8,.6,12.500,6.500,'#a9ecff',true);b(0,3,8,1.4,9,1.500,'#d7dde2');b(0,2.7,6,.6,5,1.500,'#14202a')}else{b(0,0,11,5,0,9,'#25282c');b(-4,0,3,5,9,8,'#2f3338');b(5,5,5,4,0,3,'#3b4046');b(-6,6,4,3,0,2,'#1f5f96')}}
+ return d.length?[{type:'haven',level:1,cx:world.W/2,cy:world.H/2,dozen:d}]:[]}
+function stepPin(dt){if((pinTik-=dt)>0)return;pinTik=1;const k=world.name+pinPlekken().map(p=>pinHeel(p)?1:0).join('');if(k!==pinKapot){pinKapot=k;stadSync()}}
+// --- Pinnen ---
+function pinContext(){if(state.vehicle||ride||room||siege||heist||chase||knal||state.jail||state.zaak)return null;const p=pinDichtbij();if(!p||dist(p,state)>20||estate&&dist(estate,state)<dist(p,state))return null;return pinHeel(p)?{label:'Pinnen',run:pinNu}:{label:'Pinautomaat is kapot',run(){notify('Deze automaat is morgen weer gemaakt.')}}}
+function pinNu(){if(!state.bank)return vraag('Pinautomaat','Je hebt nog geen bankrekening.',[['Open een rekening · '+money(G.BANK_PRICE),()=>{notify(G.openBank(state)?'Je hebt nu een bankrekening.':'Niet genoeg geld.',true);refresh();save()},state.money<G.BANK_PRICE],['Weg',()=>{}]]);if(G.rekDicht(state))return notify('Je rekening is geblokkeerd door de recherche.');
+ const zet=(n,t)=>()=>{notify(G.moveBank(state,n)?t:'Dat lukt nu niet.');refresh();save()},s=Math.floor(state.bank.saldo),alles=Math.floor(state.money);
+ vraag('Pinautomaat','Saldo: '+money(s)+'. Op zak: '+money(state.money)+'.',[['Neem € 100 op',zet(-100,money(100)+' opgenomen.'),s<100],['Neem € 1.000 op',zet(-1000,money(1000)+' opgenomen.'),s<1000],['Neem alles op',zet(-s,money(s)+' opgenomen.'),s<1],['Stort alles',zet(alles,'Alles staat veilig op de bank.'),alles<1],['Weg',()=>{}]])}
+// --- Plofkraak: de dichtstbijzijnde automaat in het paneel Springstof ---
+function pinRij(){const p=pinDichtbij(true);sub('Plofkraak');if(!p)return text('Alle pinautomaten in deze stad zijn kapot. Morgen zijn ze gemaakt.');item(p.name,Math.round(dist(p,state)/5.45)+' m · D3 nodig · '+pinPlekken().filter(pinHeel).length+' in deze stad',nav&&nav.key===p.key?'Stop route':'Route',()=>routeTo(p,'#5fb4ff'))}

@@ -1,0 +1,33 @@
+'use strict';
+// 0.76: het baasscherm. Al je panden, zaken, mensen en geld op één plek, met één knop om op te halen en bij te vullen.
+// Spelregels staan in logic.js (`baas…`). Wordt vóór game.js geladen en gebruikt de globale namen daaruit pas tijdens het spelen.
+let baasVak='overzicht',baasStad='',baasSoort='alles',baasBlad=10,baasLaatst='';
+const BAAS_VAK={overzicht:'Overzicht',panden:'Panden',zaken:'Zaken',mensen:'Personeel'};
+const BAAS_TAB={gang:'gang',net:'net',klus:'klussen',arms:'wapens',inbreek:'wijk',ploeg:'ploeg',bouw:'bouwbedrijf',kantoor:'kantoren',winkel:'business',web:'webshop',resto:'resto',verhuis:'logistiek',aann:'aannemers',npc:'vacature',leger:'leger'};
+const baasStuks=(n,een,meer)=>n+' '+(n===1?een:meer);
+function baasTekst(r){const l=[];if(r.kas)l.push(money(r.kas)+' opgehaald voor jou');if(r.plekken)l.push(baasStuks(r.plekken,'plek','plekken')+' bijgevuld voor '+money(r.kost));if(r.oogst)l.push(r.oogst+' 3kauwgom geoogst');if(r.kort)l.push(baasStuks(r.kort,'plek wacht','plekken wachten')+' nog: te weinig geld');return l.length?l.join(' · ')+'.':'Alles is al opgehaald en gevuld.'}
+function baasDoe(ophalen,vullen){const r=G.baasRonde(state,ophalen,vullen);baasLaatst=baasTekst(r);notify(baasLaatst,r.kas>0||r.plekken>0);save()}
+const baasBlader=l=>{for(const f of l.slice(0,baasBlad))f();if(l.length>baasBlad)item('Nog '+(l.length-baasBlad)+' meer','','Laat meer zien',()=>baasBlad+=20)};
+function baasPaneel(){const g=state.gang;heading('Baasscherm','Alles wat van jou is, op één plek.');
+ const kas=G.kasTotaal(state),nodig=G.baasNodig(state),kost=nodig.reduce((n,q)=>n+q.kost,0);
+ item('Alles ophalen en bijvullen',(kas?money(kas)+' ligt klaar':'De kassen zijn leeg')+' · '+(nodig.length?baasStuks(nodig.length,'plek','plekken')+' bijvullen kost '+money(kost):'alles is gevuld'),'Doe alles',()=>baasDoe(true,true),!kas&&!nodig.length);
+ if(baasLaatst)text(baasLaatst);
+ rows.push({knoppen:Object.entries(BAAS_VAK).map(([k,n])=>({n,aan:baasVak===k,doe(){baasVak=k;baasBlad=10}}))});
+ ({overzicht:baasOverzicht,panden:baasPanden,zaken:baasZaken,mensen:baasMensen})[baasVak](kas,nodig,kost,g)}
+function baasOverzicht(kas,nodig,kost,g){const M=G.baasMensen(state),vast=M.reduce((n,q)=>n+q.vast,0),B=Object.keys(state.recherche.beslag).filter(k=>G.inBeslag(state,k)).length,H=G.huurKlus(state);
+ sub('Je geld');text('Op zak '+money(state.money)+(g?' · gangpot '+money(g.pot):'')+(state.bank?' · bank '+money(state.bank.saldo):'')+' · in de kassen '+money(kas)+'.');
+ item('Alleen ophalen','Naar jouw eigen geld',money(kas),()=>baasDoe(true,false),!kas);item('Alleen bijvullen',nodig.length?baasStuks(nodig.length,'plek','plekken'):'Alles is gevuld',money(kost),()=>baasDoe(false,true),!nodig.length);
+ sub('Wat je hebt');item(baasStuks(Object.keys(state.properties).length,'pand','panden'),money(G.rentTotal(state))+' huur per uur','Bekijk',()=>{baasVak='panden';baasBlad=10});const Z=G.baasZaken(state);item(baasStuks(Z.length,'zaak','zaken'),Z.filter(z=>z.kas>=1).length+' met geld in de kas','Bekijk',()=>{baasVak='zaken';baasBlad=10});item(baasStuks(M.reduce((n,q)=>n+q.n,0),'mens werkt','mensen werken')+' voor je',vast?vast+' zitten vast':'Niemand zit vast','Bekijk',()=>{baasVak='mensen';baasBlad=10});
+ huisxItem();sub('Aandacht nodig');if(vast)baasVrijItem(vast);if(B)item('In beslag',baasStuks(B,'plek','plekken')+' door de politie','Open',()=>setTab('recherche'));if(H)item('Huurders',baasStuks(H,'ding','dingen')+' te regelen','Regel alles',()=>{const r=G.baasHuur(state);naKoopje(r,baasStuks(r,'ding','dingen')+' geregeld.')});
+ {const vrij=G.idle(state).length;if(vrij)item('Gangleden zonder werk',vrij+' hebben nu niets te doen','Aan het werk',()=>naKoopje(G.baasWerk(state),'Ze zijn aan het werk en verdienen voor de pot.'),!G.crook(state))}
+ {const stil=G.alleKassen(state).filter(z=>z.stil).length;if(stil)item('Fabriek staat stil',baasStuks(stil,'fabriek maakt','fabrieken maken')+' niets · kies een product','Open',()=>setTab('fabriek'));if(!vast&&!B&&!H&&!stil&&!G.idle(state).length)text('Alles loopt goed.')}}
+function baasVrijItem(vast){const c=G.baasVrijPrijs(state);item('Koop iedereen vrij',baasStuks(vast,'medewerker zit','medewerkers zitten')+' vast',money(c),()=>naKoopje(G.baasVrij(state),'Iedereen is weer vrij.'),!G.kanPot(state,c))}
+const BAAS_PAND={alles:'Alles',lab:'Labs',wapen:'Wapenhuizen',plant:'Plantages',kantoor:'Kantoren',winkel:'Winkels',huur:'Verhuurd',auto:'Auto’s',bouw:'Zelf gebouwd',leeg:'Vrij'};
+function baasPanden(){const l=G.baasPanden(state),tel=k=>l.filter(p=>k==='alles'||p.soort===k).length;if(!l.length)return item('Je hebt nog geen panden','Koop je eerste huis met één knop','Huizen',()=>setTab('makelaar'));if(!tel(baasSoort))baasSoort='alles';if(baasStad&&!l.some(p=>p.stad===baasStad))baasStad='';
+ rows.push({knoppen:Object.entries(BAAS_PAND).filter(([k])=>tel(k)).map(([k,n])=>({n:n+' '+tel(k),aan:baasSoort===k,doe(){baasSoort=k;baasBlad=10}}))});const S=[...new Set(l.map(p=>p.stad))];if(S.length>1)rows.push({knoppen:['',...S].map(c=>({n:c||'Alle steden',aan:baasStad===c,doe(){baasStad=c;baasBlad=10}}))});
+ const hier=new Map([...(world.zuid?world.zuid.kavels:[]),...world.estates].map(e=>[e.key,e])),q=l.filter(p=>(baasSoort==='alles'||p.soort===baasSoort)&&(!baasStad||p.stad===baasStad));if(!q.length)return text('Hier heb je er geen.');
+ baasBlader(q.map(p=>()=>{const e=hier.get(p.key);item(p.name+(p.beslag?' · in beslag':''),p.stad+' · '+p.wat+(p.huur?' · '+money(p.huur)+' per uur':''),e?nav&&nav.key===p.key?'Stop route':'Route':'Naar '+p.stad,()=>baasGa(p,e))}))}
+function baasGa(p,e){if(e)return routeTo({key:p.key,x:e.x,y:e.y,name:p.name},'#7ff0bd');selectedCity=p.stad;setTab('travel');notify(p.name+' staat in '+p.stad+'. Kies hoe je reist.')}
+function baasZaken(){const l=G.baasZaken(state);if(!l.length)return item('Je hebt nog geen zaken','Koop een winkel of begin er een in je eigen pand','Bedrijven',()=>setTab('business'));text('De volste kas staat bovenaan.');baasBlader(l.map(z=>()=>item(z.name+(z.beslag?' · in beslag':''),(z.stad?z.stad+' · ':'')+(z.stil?'staat stil · ':'')+'kas '+money(z.kas)+(z.voorraad===null?'':' · voorraad '+z.voorraad+'%'),'Haal op',()=>{const n=G.baasHaal(state,z.id);naKoopje(n,money(n)+' opgehaald.')},z.beslag||z.kas<1)))}
+function baasMensen(){const M=G.baasMensen(state),vast=M.reduce((n,q)=>n+q.vast,0);if(vast)baasVrijItem(vast);if(!M.length)return text('Er werkt nog niemand voor je.');for(const q of M)item(q.naam+' · '+q.n,q.vast?q.vast+' zitten vast':q.info||'Aan het werk','Open',()=>{setTab(BAAS_TAB[q.k])})}
+function baasItem(){const kas=G.kasTotaal(state);item('Baasscherm','Alles van jou op één plek · '+money(kas)+' klaar','Open',()=>setTab('baas'))}

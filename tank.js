@@ -1,0 +1,11 @@
+'use strict';
+// Tankstations: tanken, eten en spullen kopen, of het hele station overnemen.
+// Wordt vóór game.js geladen en gebruikt de globale namen daaruit pas tijdens het spelen.
+const tankBij=()=>world.tanks.filter(t=>dist(t,state)<95).sort((a,b)=>dist(a,state)-dist(b,state))[0]||null,tankHier=()=>room&&room.soort==='tank'?world.tanks.find(t=>t.key===room.key)||null:room?null:tankBij();
+function tankKnop(){if(!state.vehicle||RAIL.includes(state.vehicle)||ride||chase||me.speed>25||G.tankVol(state))return null;const t=tankBij();return t?{label:'Tank vol · '+money(G.tankPrijs(state,t.key,'vol')),run(){tankKoop(t,'vol')}}:null}
+function tankKoop(t,k){const W=G.TANKWAAR[k];if(!G.koopTank(state,t.key,k))return notify(G.tankNee(state,t.key,k)||'Dat kan nu niet.');notify(W.klaar,true);refresh();save()}
+function tankDeur(){const t=world.tanks.find(t=>dist(t,state)<45);return !t||estate&&dist(estate,state)<dist(t,state)?null:{label:'Ga naar binnen · '+t.name,run(){goPand(t,'tank','tank')}}}
+function tankPaneel(){const t=tankHier();heading('Tankstations','Tank je auto vol, koop iets te eten of neem het station over.');
+ if(t){const m=state.tanks[t.key];sub((m?'★ ':'')+t.name);for(const [k,W] of Object.entries(G.TANKWAAR)){const nee=G.tankNee(state,t.key,k);item(W.name,nee||W.info,money(G.tankPrijs(state,t.key,k)),()=>tankKoop(t,k),!!nee)}if(m)text('Jij bent de baas: alles kost hier de helft.')}else text('Ga naar een tankstation om iets te kopen.');
+ sub('In '+state.city);for(const q of [...world.tanks].sort((a,b)=>dist(a,state)-dist(b,state))){const m=state.tanks[q.key];item((m?'★ ':'')+q.name,m?'Van jou · kas '+money(m.kas):Math.round(dist(q,state)/5.45)+' m',nav&&nav.key===q.key?'Stop route':'Route',()=>routeTo(q,'#ffb703'));if(m)item('Haal de kas op',money(m.kas)+' · '+money(G.TANK_UUR)+' per uur','Haal op',()=>{notify(money(G.tankKas(state,q.key))+' opgehaald.',true);save()},m.kas<1);else item('Neem '+q.name+' over',money(G.TANK_UUR)+' per uur in de kas',money(G.TANK_PRIJS),()=>{notify(G.neemTank(state,q.key)?q.name+' is van jou!':'Niet genoeg geld.',true);save()},state.money<G.TANK_PRIJS)}}
+function tankItem(){const n=Object.keys(state.tanks).length;item('Tankstations',n?n+' van jou':'Tanken, eten en spullen kopen','Open',()=>setTab('tank'))}
